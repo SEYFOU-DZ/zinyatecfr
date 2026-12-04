@@ -4,6 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiFetch, Product } from '@/lib/api';
+import { ECOTRACK_WILAYAS, WilayaOption } from '@/lib/wilayas';
+
+interface CommuneOption {
+  nom: string;
+  wilaya_id: number;
+  has_stop_desk?: number;
+}
 
 interface SellProductModalProps {
   product: Product | null;
@@ -18,8 +25,13 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
   const [quantity, setQuantity] = useState(1);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [customerWilaya, setCustomerWilaya] = useState('');
+  const [wilayas, setWilayas] = useState<WilayaOption[]>(ECOTRACK_WILAYAS);
+  const [communes, setCommunes] = useState<CommuneOption[]>([]);
+  const [wilayaId, setWilayaId] = useState<string>('');
+  const [commune, setCommune] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [stopDesk, setStopDesk] = useState(false);
+  const [loadingCommunes, setLoadingCommunes] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,12 +42,50 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
     setQuantity(1);
     setCustomerName('');
     setCustomerPhone('');
-    setCustomerWilaya('');
+    setWilayaId('');
+    setCommune('');
+    setCommunes([]);
     setCustomerAddress('');
+    setStopDesk(false);
     setError('');
+
+    apiFetch<{ success: boolean; wilayas: WilayaOption[] }>('/sales/ecotrack/wilayas')
+      .then((res) => {
+        if (res.wilayas && res.wilayas.length > 0) {
+          setWilayas(res.wilayas);
+        }
+      })
+      .catch(() => {});
   }, [product]);
 
+  useEffect(() => {
+    if (!wilayaId) {
+      setCommunes([]);
+      setCommune('');
+      return;
+    }
+    setLoadingCommunes(true);
+    setCommune('');
+    setStopDesk(false);
+    apiFetch<{ success: boolean; communes: CommuneOption[] }>(
+      `/sales/ecotrack/communes?wilayaId=${wilayaId}`
+    )
+      .then((res) => {
+        const list = res.communes || [];
+        setCommunes(list);
+        if (list.length > 0) {
+          setCommune(list[0].nom);
+        }
+      })
+      .catch(() => setCommunes([]))
+      .finally(() => setLoadingCommunes(false));
+  }, [wilayaId]);
+
   if (!product) return null;
+
+  const selectedWilaya = wilayas.find((w) => String(w.wilaya_id) === wilayaId);
+  const selectedCommune = communes.find((c) => c.nom === commune);
+  const canStopDesk = selectedCommune ? selectedCommune.has_stop_desk === 1 : true;
 
   const totalOrderValue = product.price * quantity;
   const expectedCommission = (totalOrderValue * product.profitPercentage) / 100;
@@ -53,10 +103,13 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
           color: color.trim() || 'Default',
           quantity,
           customerInfo: {
-            name: customerName,
-            phone: customerPhone,
-            wilaya: customerWilaya,
-            address: customerAddress,
+            name: customerName.trim(),
+            phone: customerPhone.trim(),
+            wilayaId: Number(wilayaId),
+            wilaya: selectedWilaya?.wilaya_name || wilayaId,
+            commune: commune.trim(),
+            address: customerAddress.trim(),
+            stopDesk: canStopDesk ? stopDesk : false,
           },
         }),
       });
@@ -71,15 +124,15 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-lg border border-[#252A3B] bg-[#151822] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#1E2230] flex items-center justify-between">
+      <div className="w-full max-w-lg max-h-[92vh] rounded-lg border border-[#252A3B] bg-[#151822] flex flex-col overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#1E2230] flex items-center justify-between shrink-0">
           <h2 className="text-sm font-semibold text-[#F3F4F6]">{t.products.sellModalTitle}</h2>
           <button type="button" onClick={onClose} className="p-1 text-[#9CA3AF] hover:text-[#F3F4F6] cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {error && (
             <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
               {error}
@@ -164,9 +217,10 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.quantity}</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.quantity} *</label>
               <input
                 type="number"
+                required
                 min={1}
                 max={product.stock > 0 ? product.stock : 1000}
                 value={quantity}
@@ -175,43 +229,95 @@ export default function SellProductModal({ product, onClose, onSold }: SellProdu
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerName}</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerName} *</label>
               <input
                 type="text"
+                required
+                minLength={2}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerPhone}</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerPhone} *</label>
               <input
-                type="text"
+                type="tel"
+                required
+                minLength={8}
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs font-num text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+                placeholder="0550123456"
+                className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs font-num text-[#F3F4F6] placeholder:text-[#6B7280] focus:outline-none focus:border-indigo-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerWilaya}</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerWilaya} *</label>
+              <select
+                required
+                value={wilayaId}
+                onChange={(e) => setWilayaId(e.target.value)}
+                className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+              >
+                <option value="">{t.products.selectWilaya}</option>
+                {wilayas.map((w) => (
+                  <option key={w.wilaya_id} value={w.wilaya_id}>
+                    {w.wilaya_id} - {w.wilaya_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerCommune} *</label>
+              {communes.length > 0 ? (
+                <select
+                  required
+                  disabled={loadingCommunes}
+                  value={commune}
+                  onChange={(e) => setCommune(e.target.value)}
+                  className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                >
+                  <option value="">{t.products.selectCommune}</option>
+                  {communes.map((c) => (
+                    <option key={c.nom} value={c.nom}>
+                      {c.nom}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={commune}
+                  onChange={(e) => setCommune(e.target.value)}
+                  placeholder={loadingCommunes ? '...' : t.products.selectCommune}
+                  className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] placeholder:text-[#6B7280] focus:outline-none focus:border-indigo-500"
+                />
+              )}
+            </div>
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerAddress} *</label>
               <input
                 type="text"
-                value={customerWilaya}
-                onChange={(e) => setCustomerWilaya(e.target.value)}
+                required
+                minLength={3}
+                value={customerAddress}
+                onChange={(e) => setCustomerAddress(e.target.value)}
                 className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
               />
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerAddress}</label>
+          <label className={`flex items-center gap-2 text-xs ${canStopDesk ? 'text-[#9CA3AF] cursor-pointer' : 'text-[#6B7280] opacity-50 cursor-not-allowed'}`}>
             <input
-              type="text"
-              value={customerAddress}
-              onChange={(e) => setCustomerAddress(e.target.value)}
-              className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+              type="checkbox"
+              disabled={!canStopDesk}
+              checked={canStopDesk && stopDesk}
+              onChange={(e) => setStopDesk(e.target.checked)}
+              className="rounded border-[#252A3B] bg-[#0E1017] text-indigo-600 focus:ring-indigo-500"
             />
-          </div>
+            <span>{t.products.stopDesk}</span>
+          </label>
 
           <div className="rounded-md border border-[#1E2230] bg-[#11141D] p-3 space-y-1.5 text-xs">
             <div className="flex justify-between">

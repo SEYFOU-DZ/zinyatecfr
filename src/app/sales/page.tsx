@@ -199,7 +199,12 @@ export default function SalesPage() {
                         <tr key={s._id} className="hover:bg-[#191D29]">
                           <td className="px-4 py-2.5">
                             <div className="font-medium text-[#F3F4F6]">{s.productName}</div>
-                            <div className="text-[11px] text-[#6B7280]">{catLabel(s.category)}</div>
+                            <div className="text-[11px] text-[#6B7280]">
+                              {catLabel(s.category)}
+                              {s.ecotrackTrackingId ? (
+                                <span className="ms-2 font-mono text-indigo-400">#{s.ecotrackTrackingId}</span>
+                              ) : null}
+                            </div>
                           </td>
                           <td className="px-4 py-2.5 text-[#9CA3AF]">
                             {s.size} / {s.color}

@@ -42,8 +42,8 @@ export default function AdSpendModal({ product, onClose, onUpdated }: AdSpendMod
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-lg border border-[#252A3B] bg-[#151822] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#1E2230] flex items-center justify-between">
+      <div className="w-full max-w-md max-h-[92vh] rounded-lg border border-[#252A3B] bg-[#151822] flex flex-col overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#1E2230] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Megaphone className="w-4 h-4 text-rose-400" />
             <h2 className="text-sm font-semibold text-[#F3F4F6]">{t.products.addAdSpendTitle}</h2>
@@ -53,7 +53,7 @@ export default function AdSpendModal({ product, onClose, onUpdated }: AdSpendMod
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {error && (
             <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
               {error}
