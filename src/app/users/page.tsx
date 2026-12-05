@@ -30,7 +30,7 @@ export default function UsersPage() {
     loadUsers();
   }, [loadUsers]);
 
-  const toggleRole = async (target: User, field: 'isAdmin' | 'isModerator') => {
+  const toggleRole = async (target: User, field: 'isAdmin' | 'isModerator' | 'isSupplier') => {
     setUpdatingId(target.id);
     try {
       const res = await apiFetch<{ success: boolean; user: User }>(`/users/${target.id}/role`, {
@@ -77,6 +77,7 @@ export default function UsersPage() {
                   <th className="text-start font-medium px-4 py-2.5">{t.users.username}</th>
                   <th className="text-start font-medium px-4 py-2.5">{t.users.role}</th>
                   <th className="text-center font-medium px-4 py-2.5">{t.users.isModerator}</th>
+                  <th className="text-center font-medium px-4 py-2.5">{t.users.isSupplier}</th>
                   <th className="text-center font-medium px-4 py-2.5">{t.users.isAdmin}</th>
                   <th className="text-end font-medium px-4 py-2.5">{t.users.joined}</th>
                 </tr>
@@ -101,6 +102,8 @@ export default function UsersPage() {
                       ? t.roles.admin
                       : u.isModerator
                       ? t.roles.moderator
+                      : u.isSupplier
+                      ? t.roles.supplier
                       : t.roles.pending;
 
                     return (
@@ -115,6 +118,8 @@ export default function UsersPage() {
                                 ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
                                 : u.isModerator
                                 ? 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+                                : u.isSupplier
+                                ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
                                 : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
                             }`}
                           >
@@ -133,6 +138,22 @@ export default function UsersPage() {
                             <span
                               className={`block w-3.5 h-3.5 rounded-full bg-white transition-transform mx-0.5 ${
                                 u.isModerator ? 'translate-x-5 rtl:-translate-x-5' : ''
+                              }`}
+                            />
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <button
+                            type="button"
+                            disabled={updatingId === u.id}
+                            onClick={() => toggleRole(u, 'isSupplier')}
+                            className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer ${
+                              u.isSupplier ? 'bg-indigo-500' : 'bg-[#252A3B]'
+                            }`}
+                          >
+                            <span
+                              className={`block w-3.5 h-3.5 rounded-full bg-white transition-transform mx-0.5 ${
+                                u.isSupplier ? 'translate-x-5 rtl:-translate-x-5' : ''
                               }`}
                             />
                           </button>

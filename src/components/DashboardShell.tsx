@@ -14,6 +14,7 @@ import {
   X,
   ShieldAlert,
   Boxes,
+  Store,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -32,10 +33,15 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
   useEffect(() => {
     if (!authLoading && !user) {
       router.replace('/login');
-    } else if (!authLoading && user && requireAdminOnly && !user.isAdmin) {
-      router.replace('/');
+    } else if (!authLoading && user) {
+      const isSupplierOnly = Boolean(user.isSupplier && !user.isAdmin && !user.isModerator);
+      if (isSupplierOnly && pathname !== '/supplier' && pathname !== '/products') {
+        router.replace('/supplier');
+      } else if (requireAdminOnly && !user.isAdmin) {
+        router.replace(isSupplierOnly ? '/supplier' : '/');
+      }
     }
-  }, [authLoading, user, requireAdminOnly, router]);
+  }, [authLoading, user, requireAdminOnly, pathname, router]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -54,7 +60,7 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
     );
   }
 
-  if (!user.isAdmin && !user.isModerator) {
+  if (!user.isAdmin && !user.isModerator && !user.isSupplier) {
     return (
       <div className="min-h-screen bg-[#0E1017] flex flex-col">
         <header className="h-14 border-b border-[#1E2230] px-4 sm:px-6 flex items-center justify-between bg-[#11141D]">
@@ -96,20 +102,32 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
     );
   }
 
-  const navItems = [
-    { href: '/', label: t.nav.overview, icon: LayoutDashboard, show: true },
-    { href: '/products', label: t.nav.products, icon: Package, show: true },
-    { href: '/sales', label: t.nav.sales, icon: Truck, show: true },
-    { href: '/finance', label: t.nav.finance, icon: Wallet, show: true },
-    { href: '/users', label: t.nav.users, icon: Users, show: user.isAdmin },
-  ].filter((item) => item.show);
+  const isSupplierOnly = Boolean(user.isSupplier && !user.isAdmin && !user.isModerator);
 
-  const roleLabel = user.isAdmin ? t.roles.admin : t.roles.moderator;
+  const navItems = isSupplierOnly
+    ? [
+        { href: '/supplier', label: t.nav.supplierPortal, icon: LayoutDashboard, show: true },
+        { href: '/products', label: t.nav.products, icon: Package, show: true },
+      ]
+    : [
+        { href: '/', label: t.nav.overview, icon: LayoutDashboard, show: true },
+        { href: '/products', label: t.nav.products, icon: Package, show: true },
+        { href: '/sales', label: t.nav.sales, icon: Truck, show: true },
+        { href: '/finance', label: t.nav.finance, icon: Wallet, show: true },
+        { href: '/suppliers', label: t.nav.suppliers, icon: Store, show: user.isAdmin },
+        { href: '/users', label: t.nav.users, icon: Users, show: user.isAdmin },
+      ].filter((item) => item.show);
+
+  const roleLabel = user.isAdmin
+    ? t.roles.admin
+    : user.isModerator
+    ? t.roles.moderator
+    : t.roles.supplier;
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-[#11141D] border-e border-[#1E2230]">
       <div className="h-14 px-4 border-b border-[#1E2230] flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href={isSupplierOnly ? '/supplier' : '/'} className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-md bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
             <Boxes className="w-4 h-4 text-indigo-400" />
           </div>

@@ -75,6 +75,13 @@ export interface User {
   username: string;
   isAdmin: boolean;
   isModerator: boolean;
+  isSupplier?: boolean;
+  supplierInfo?: {
+    name?: string;
+    phone?: string;
+    address?: string;
+    notes?: string;
+  };
   lastLoginAt?: string;
   createdAt?: string;
 }
@@ -96,6 +103,16 @@ export interface Product {
   name: string;
   description: string;
   category: string;
+  supplier?: {
+    _id: string;
+    username: string;
+    supplierInfo?: {
+      name?: string;
+      phone?: string;
+      address?: string;
+      notes?: string;
+    };
+  } | null;
   supplierName?: string;
   price: number;
   profitPercentage: number;
@@ -108,8 +125,9 @@ export interface Product {
   stats?: {
     deliveredUnits: number;
     inDeliveryUnits: number;
-    deliveredCommission: number;
-    inDeliveryCommission: number;
+    deliveredCommission?: number;
+    inDeliveryCommission?: number;
+    earned?: number;
   };
   createdAt: string;
 }

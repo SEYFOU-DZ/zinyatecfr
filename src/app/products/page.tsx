@@ -23,7 +23,8 @@ import { CATEGORY_PRESETS } from '@/lib/i18n';
 import { apiFetch, Product } from '@/lib/api';
 
 export default function ProductsPage() {
-  const { t } = useApp();
+  const { user, t } = useApp();
+  const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
   const [products, setProducts] = useState<Product[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [category, setCategory] = useState('all');
@@ -160,7 +161,7 @@ export default function ProductsPage() {
             <option value="newest">{t.products.sortNewest}</option>
             <option value="price_asc">{t.products.sortPriceAsc}</option>
             <option value="price_desc">{t.products.sortPriceDesc}</option>
-            <option value="profit_desc">{t.products.sortProfitDesc}</option>
+            {!isSupplierOnly && <option value="profit_desc">{t.products.sortProfitDesc}</option>}
           </select>
         </div>
 
@@ -207,9 +208,11 @@ export default function ProductsPage() {
                     <span className="absolute top-2 start-2 px-2 py-0.5 rounded bg-black/75 border border-white/10 text-[10px] font-medium text-[#F3F4F6]">
                       {catName}
                     </span>
-                    <span className="absolute top-2 end-2 px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-[10px] font-num font-semibold text-indigo-300">
-                      +{product.profitPercentage}%
-                    </span>
+                    {!isSupplierOnly && (
+                      <span className="absolute top-2 end-2 px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-[10px] font-num font-semibold text-indigo-300">
+                        +{product.profitPercentage}%
+                      </span>
+                    )}
                   </div>
 
                   <div className="p-3.5 flex-1 flex flex-col justify-between space-y-3">
@@ -230,10 +233,22 @@ export default function ProductsPage() {
                         <span>
                           {t.products.stock}: <strong className="font-num text-[#F3F4F6]">{product.stock}</strong>
                         </span>
-                        <span className="text-rose-400 font-num">
-                          Ads: {product.adSpend.toLocaleString()} {t.currency}
-                        </span>
+                        {isSupplierOnly ? (
+                          <span className="text-indigo-400 font-num">
+                            {(product.stats?.earned || 0).toLocaleString()} {t.currency}
+                          </span>
+                        ) : (
+                          <span className="text-rose-400 font-num">
+                            Ads: {(product.adSpend || 0).toLocaleString()} {t.currency}
+                          </span>
+                        )}
                       </div>
+
+                      {!isSupplierOnly && (product.supplier?.supplierInfo?.name || product.supplierName) && (
+                        <div className="text-[11px] text-indigo-300/90 truncate">
+                          {product.supplier?.supplierInfo?.name || product.supplier?.username || product.supplierName}
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between text-[11px] text-[#6B7280] pt-0.5">
                         <span>
@@ -252,22 +267,26 @@ export default function ProductsPage() {
                     </div>
 
                     <div className="pt-2.5 border-t border-[#1E2230] flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSellProduct(product)}
-                        className="flex-1 h-8 rounded bg-indigo-600 hover:bg-indigo-500 text-[11px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        {t.products.sell}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAdProduct(product)}
-                        title={t.products.ads}
-                        className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[11px] text-rose-300 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Megaphone className="w-3.5 h-3.5" />
-                      </button>
+                      {!isSupplierOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSellProduct(product)}
+                            className="flex-1 h-8 rounded bg-indigo-600 hover:bg-indigo-500 text-[11px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                            {t.products.sell}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAdProduct(product)}
+                            title={t.products.ads}
+                            className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[11px] text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Megaphone className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => setDetailProductId(product._id)}

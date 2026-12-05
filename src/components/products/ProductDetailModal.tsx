@@ -10,8 +10,9 @@ interface VariantBreakdown {
   color: string;
   status: 'in_delivery' | 'delivered';
   quantity: number;
-  totalAmount: number;
-  commissionAmount: number;
+  totalAmount?: number;
+  commissionAmount?: number;
+  earned?: number;
 }
 
 interface ProductDetailModalProps {
@@ -20,7 +21,8 @@ interface ProductDetailModalProps {
 }
 
 export default function ProductDetailModal({ productId, onClose }: ProductDetailModalProps) {
-  const { t } = useApp();
+  const { user, t } = useApp();
+  const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
   const [product, setProduct] = useState<Product | null>(null);
   const [breakdown, setBreakdown] = useState<VariantBreakdown[]>([]);
   const [activeImg, setActiveImg] = useState<string | null>(null);
@@ -102,22 +104,37 @@ export default function ProductDetailModal({ productId, onClose }: ProductDetail
                         {product.price.toLocaleString()} {t.currency}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#9CA3AF]">{t.products.profitPct}</span>
-                      <span className="font-num font-semibold text-indigo-400">
-                        {product.profitPercentage}%
-                      </span>
-                    </div>
+                    {!isSupplierOnly && (
+                      <div className="flex justify-between">
+                        <span className="text-[#9CA3AF]">{t.products.profitPct}</span>
+                        <span className="font-num font-semibold text-indigo-400">
+                          {product.profitPercentage}%
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-[#9CA3AF]">{t.products.stock}</span>
                       <span className="font-num">{product.stock}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#9CA3AF]">{t.products.adSpend}</span>
-                      <span className="font-num text-rose-400">
-                        {product.adSpend.toLocaleString()} {t.currency}
-                      </span>
-                    </div>
+                    {!isSupplierOnly && (
+                      <>
+                        <div className="flex justify-between">
+                          <span className="text-[#9CA3AF]">{t.products.adSpend}</span>
+                          <span className="font-num text-rose-400">
+                            {(product.adSpend || 0).toLocaleString()} {t.currency}
+                          </span>
+                        </div>
+                        {(product.supplier?.supplierInfo?.name || product.supplierName) && (
+                          <div className="flex justify-between">
+                            <span className="text-[#9CA3AF]">{t.products.supplier}</span>
+                            <span className="text-indigo-300 font-medium">
+                              {product.supplier?.supplierInfo?.name || product.supplier?.username || product.supplierName}
+                              {product.supplier?.supplierInfo?.phone ? ` (${product.supplier.supplierInfo.phone})` : ''}
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
 
                   {product.description && (
@@ -172,7 +189,9 @@ export default function ProductDetailModal({ productId, onClose }: ProductDetail
                         <th className="text-start px-3.5 py-2">{t.sales.variant}</th>
                         <th className="text-center px-3.5 py-2">{t.sales.status}</th>
                         <th className="text-end px-3.5 py-2">{t.sales.qty}</th>
-                        <th className="text-end px-3.5 py-2">{t.sales.commission}</th>
+                        <th className="text-end px-3.5 py-2">
+                          {isSupplierOnly ? t.suppliers.totalEarned : t.sales.commission}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1C202E]">
@@ -194,7 +213,7 @@ export default function ProductDetailModal({ productId, onClose }: ProductDetail
                           </td>
                           <td className="px-3.5 py-2 text-end font-num">{v.quantity}</td>
                           <td className="px-3.5 py-2 text-end font-num text-indigo-400">
-                            {v.commissionAmount.toLocaleString()} {t.currency}
+                            {(isSupplierOnly ? v.earned || 0 : v.commissionAmount || 0).toLocaleString()} {t.currency}
                           </td>
                         </tr>
                       ))}
