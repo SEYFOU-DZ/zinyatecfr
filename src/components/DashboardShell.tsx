@@ -35,7 +35,8 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
       router.replace('/login');
     } else if (!authLoading && user) {
       const isSupplierOnly = Boolean(user.isSupplier && !user.isAdmin && !user.isModerator);
-      if (isSupplierOnly && pathname !== '/supplier' && pathname !== '/products') {
+      const allowedSupplierPaths = ['/supplier', '/products', '/sales'];
+      if (isSupplierOnly && !allowedSupplierPaths.includes(pathname)) {
         router.replace('/supplier');
       } else if (requireAdminOnly && !user.isAdmin) {
         router.replace(isSupplierOnly ? '/supplier' : '/');
@@ -47,7 +48,15 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
     setMobileOpen(false);
   }, [pathname]);
 
-  if (authLoading || !user) {
+  const isSupplierOnlyCheck = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
+  const allowedSupplierPathsCheck = ['/supplier', '/products', '/sales'];
+  const isRedirecting = Boolean(
+    user &&
+      ((isSupplierOnlyCheck && !allowedSupplierPathsCheck.includes(pathname)) ||
+        (requireAdminOnly && !user.isAdmin))
+  );
+
+  if (authLoading || !user || isRedirecting) {
     return (
       <div className="min-h-screen bg-[#0E1017] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -108,6 +117,7 @@ export default function DashboardShell({ children, requireAdminOnly = false }: D
     ? [
         { href: '/supplier', label: t.nav.supplierPortal, icon: LayoutDashboard, show: true },
         { href: '/products', label: t.nav.products, icon: Package, show: true },
+        { href: '/sales', label: t.nav.sales, icon: Truck, show: true },
       ]
     : [
         { href: '/', label: t.nav.overview, icon: LayoutDashboard, show: true },

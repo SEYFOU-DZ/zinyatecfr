@@ -30,11 +30,11 @@ export default function ProductFormModal({
   const { user, t, lang } = useApp();
   const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
   const [name, setName] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(defaultCategory);
   const [supplierId, setSupplierId] = useState('');
   const [supplierOptions, setSupplierOptions] = useState<SupplierOption[]>([]);
-  const [supplierName, setSupplierName] = useState('');
   const [price, setPrice] = useState('');
   const [profitPercentage, setProfitPercentage] = useState('20');
   const [stock, setStock] = useState('10');
@@ -45,7 +45,6 @@ export default function ProductFormModal({
   const [customColorName, setCustomColorName] = useState('');
   const [customColorHex, setCustomColorHex] = useState('#3B82F6');
 
-  // Images: existing + newly selected files
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [newPreviews, setNewPreviews] = useState<string[]>([]);
   const [removedPublicIds, setRemovedPublicIds] = useState<string[]>([]);
@@ -70,10 +69,10 @@ export default function ProductFormModal({
 
     if (editingProduct) {
       setName(editingProduct.name);
+      setBarcode(editingProduct.barcode || '');
       setDescription(editingProduct.description || '');
       setCategory(editingProduct.category);
       setSupplierId(editingProduct.supplier?._id || '');
-      setSupplierName(editingProduct.supplierName || '');
       setPrice(String(editingProduct.price));
       setProfitPercentage(String(editingProduct.profitPercentage ?? 0));
       setStock(String(editingProduct.stock ?? 0));
@@ -86,10 +85,10 @@ export default function ProductFormModal({
     } else {
       const cat = defaultCategory === 'all' ? 'clothing' : defaultCategory;
       setName('');
+      setBarcode('');
       setDescription('');
       setCategory(cat);
       setSupplierId('');
-      setSupplierName('');
       setPrice('');
       setProfitPercentage('20');
       setStock('10');
@@ -169,7 +168,6 @@ export default function ProductFormModal({
       formData.append('stock', stock || '0');
       if (!isSupplierOnly) {
         formData.append('supplierId', supplierId);
-        formData.append('supplierName', supplierName.trim());
         formData.append('profitPercentage', profitPercentage);
         if (!editingProduct) {
           formData.append('adSpend', adSpend || '0');
@@ -263,6 +261,13 @@ export default function ProductFormModal({
             </div>
           </div>
 
+          {editingProduct && barcode && (
+            <div className="rounded-md border border-[#1E2230] bg-[#0E1017] px-3 py-2 flex items-center justify-between text-xs">
+              <span className="text-[#9CA3AF]">{t.sales.barcodeLabel}</span>
+              <span className="font-mono text-indigo-400">{barcode}</span>
+            </div>
+          )}
+
           <div className="space-y-1">
             <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.description}</label>
             <textarea
@@ -330,36 +335,20 @@ export default function ProductFormModal({
           </div>
 
           {!isSupplierOnly && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#9CA3AF]">{t.suppliers.selectSupplier}</label>
-                <select
-                  value={supplierId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setSupplierId(id);
-                    const found = supplierOptions.find((s) => s.id === id);
-                    if (found) setSupplierName(found.name);
-                  }}
-                  className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="">{t.suppliers.noSupplierSelected}</option>
-                  {supplierOptions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (@{s.username})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.supplier}</label>
-                <input
-                  type="text"
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.suppliers.selectSupplier}</label>
+              <select
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+              >
+                <option value="">{t.suppliers.noSupplierSelected}</option>
+                {supplierOptions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} (@{s.username})
+                  </option>
+                ))}
+              </select>
             </div>
           )}
 

@@ -8,7 +8,7 @@ import { apiFetch, Product } from '@/lib/api';
 interface VariantBreakdown {
   size: string;
   color: string;
-  status: 'in_delivery' | 'delivered';
+  status: 'pending_admin' | 'awaiting_delivery' | 'in_delivery' | 'delivered';
   quantity: number;
   totalAmount?: number;
   commissionAmount?: number;
@@ -98,6 +98,12 @@ export default function ProductDetailModal({ productId, onClose }: ProductDetail
                         {(t.categories as Record<string, string>)[product.category] || product.category}
                       </span>
                     </div>
+                    {product.barcode && (
+                      <div className="flex justify-between">
+                        <span className="text-[#9CA3AF]">{t.sales.barcodeLabel}</span>
+                        <span className="font-mono text-indigo-400">{product.barcode}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-[#9CA3AF]">{t.products.price}</span>
                       <span className="font-num font-semibold text-[#F3F4F6]">

@@ -18,7 +18,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      router.replace('/');
+      const isSupplierOnly = Boolean(user.isSupplier && !user.isAdmin && !user.isModerator);
+      router.replace(isSupplierOnly ? '/supplier' : '/');
     }
   }, [user, router]);
 
@@ -32,7 +33,8 @@ export default function LoginPage() {
         body: JSON.stringify({ username, password }),
       });
       setUser(res.user);
-      router.replace('/');
+      const isSupplierOnly = Boolean(res.user.isSupplier && !res.user.isAdmin && !res.user.isModerator);
+      router.replace(isSupplierOnly ? '/supplier' : '/');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {

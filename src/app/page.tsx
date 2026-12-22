@@ -54,16 +54,18 @@ interface OverviewData {
 }
 
 export default function DashboardPage() {
-  const { t } = useApp();
+  const { user, t } = useApp();
+  const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!user || isSupplierOnly) return;
     apiFetch<{ success: boolean } & OverviewData>('/analytics/overview')
       .then((res) => setData(res))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [user, isSupplierOnly]);
 
   const fmt = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t.currency}`;
   const catLabel = (key: string) =>
@@ -298,16 +300,20 @@ export default function DashboardPage() {
                           <td className="px-4 py-2.5 text-end font-num">{s.quantity}</td>
                           <td className="px-4 py-2.5 text-end font-num">{fmt(s.totalAmount)}</td>
                           <td className="px-4 py-2.5 text-end font-num text-indigo-400">
-                            {fmt(s.commissionAmount)}
+                            {fmt(s.commissionAmount || 0)}
                           </td>
                           <td className="px-4 py-2.5 text-center">
                             <span
                               className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border ${
                                 s.status === 'delivered'
                                   ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
-                                  : s.status === 'in_delivery'
-                                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/25'
-                                  : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                                  : s.status === 'cancelled'
+                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                                  : s.status === 'pending_admin'
+                                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                  : s.status === 'awaiting_delivery'
+                                  ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
                               }`}
                             >
                               {t.sales[s.status]}

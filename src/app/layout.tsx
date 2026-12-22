@@ -22,8 +22,31 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'zinyatec',
-  description: 'zinyatec inventory & sales management',
+  title: {
+    default: 'zinyatec — إدارة الطلبيات والمخزون والموردين',
+    template: '%s | zinyatec',
+  },
+  description:
+    'منصة zinyatec لإدارة المخزون، الموردين، رفع الطلبيات وتكامل الشحن مع تتبع المبيعات والأرباح بدقة.',
+  applicationName: 'zinyatec',
+  keywords: ['zinyatec', 'إدارة المخزون', 'الموردين', 'رفع الطلبيات', 'التوصيل', 'fulfillment'],
+  openGraph: {
+    title: 'zinyatec — إدارة الطلبيات والمخزون والموردين',
+    description:
+      'منصة zinyatec لإدارة المخزون، الموردين، رفع الطلبيات وتكامل الشحن مع تتبع المبيعات والأرباح.',
+    siteName: 'zinyatec',
+    type: 'website',
+    locale: 'ar_DZ',
+  },
+  robots: {
+    index: false,
+    follow: false,
+  },
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

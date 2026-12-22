@@ -3,16 +3,18 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Search,
-  CheckCircle2,
-  XCircle,
   ChevronLeft,
   ChevronRight,
   Truck,
   Layers,
+  Plus,
+  RefreshCw,
+  Send,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
+import CreateOrderModal from '@/components/orders/CreateOrderModal';
 import { useApp } from '@/context/AppContext';
-import { apiFetch, Sale } from '@/lib/api';
+import { apiFetch, Sale, OrderStatus } from '@/lib/api';
 
 interface ProductBreakdownItem {
   _id: string;
@@ -28,13 +30,23 @@ interface ProductBreakdownItem {
   variants: {
     size: string;
     color: string;
-    status: 'in_delivery' | 'delivered';
+    status: OrderStatus;
     quantity: number;
   }[];
 }
 
+const STATUS_BADGE: Record<OrderStatus, string> = {
+  pending_admin: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  awaiting_delivery: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  in_delivery: 'bg-amber-500/10 text-amber-400 border-amber-500/25',
+  delivered: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+  cancelled: 'bg-rose-500/10 text-rose-400 border-rose-500/25',
+};
+
 export default function SalesPage() {
-  const { t } = useApp();
+  const { user, t } = useApp();
+  const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
+
   const [tab, setTab] = useState<'orders' | 'breakdown'>('orders');
   const [sales, setSales] = useState<Sale[]>([]);
   const [breakdown, setBreakdown] = useState<ProductBreakdownItem[]>([]);
@@ -43,6 +55,9 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -57,7 +72,7 @@ export default function SalesPage() {
         pagination: { totalPages: number };
       }>(`/sales?${params.toString()}`);
 
-      setSales(res.sales);
+      setSales(res.sales || []);
       setTotalPages(res.pagination.totalPages || 1);
     } catch {
       // ignore
@@ -67,6 +82,7 @@ export default function SalesPage() {
   }, [page, statusFilter, search]);
 
   const loadBreakdown = useCallback(async () => {
+    if (isSupplierOnly) return;
     setLoading(true);
     try {
       const res = await apiFetch<{ success: boolean; breakdown: ProductBreakdownItem[] }>(
@@ -78,27 +94,53 @@ export default function SalesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isSupplierOnly]);
 
   useEffect(() => {
-    if (tab === 'orders') loadOrders();
-    else loadBreakdown();
-  }, [tab, loadOrders, loadBreakdown]);
+    if (tab === 'orders') {
+      if (!isSupplierOnly) {
+        apiFetch('/sales/ecotrack/sync', { method: 'POST' })
+          .catch(() => {})
+          .finally(() => loadOrders());
+      } else {
+        loadOrders();
+      }
+    } else {
+      loadBreakdown();
+    }
+  }, [tab, loadOrders, loadBreakdown, isSupplierOnly]);
 
-  const handleStatusChange = async (saleId: string, status: 'delivered' | 'cancelled') => {
+  const handleConfirm = async (saleId: string) => {
+    setActionId(saleId);
     try {
-      await apiFetch(`/sales/${saleId}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
+      await apiFetch(`/sales/${saleId}/confirm`, { method: 'PATCH' });
       loadOrders();
     } catch {
       // ignore
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      await apiFetch('/sales/ecotrack/sync', { method: 'POST' });
+      loadOrders();
+    } catch {
+      // ignore
+    } finally {
+      setSyncing(false);
     }
   };
 
   const fmt = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t.currency}`;
   const catLabel = (key: string) => (t.categories as Record<string, string>)[key] || key;
+  const sourceLabel = (src?: string) => {
+    if (src === 'api') return t.sales.sourceApi;
+    if (src === 'supplier') return t.sales.sourceSupplier;
+    return t.sales.sourceAdmin;
+  };
 
   return (
     <DashboardShell>
@@ -111,27 +153,51 @@ export default function SalesPage() {
             <p className="text-xs text-[#9CA3AF] mt-0.5">{t.sales.subtitle}</p>
           </div>
 
-          <div className="inline-flex rounded-md border border-[#252A3B] bg-[#151822] p-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isSupplierOnly && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={handleSync}
+                className="h-9 px-3 rounded-md border border-[#252A3B] bg-[#151822] hover:bg-[#1C202E] disabled:opacity-50 text-xs font-medium text-[#F3F4F6] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-indigo-400 ${syncing ? 'animate-spin' : ''}`} />
+                {t.sales.syncEcotrack}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setTab('orders')}
-              className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                tab === 'orders' ? 'bg-indigo-600 text-white' : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
-              }`}
+              onClick={() => setOrderModalOpen(true)}
+              className="h-9 px-3.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Truck className="w-3.5 h-3.5" />
-              {t.sales.tabOrders}
+              <Plus className="w-4 h-4" />
+              {t.sales.newOrder}
             </button>
-            <button
-              type="button"
-              onClick={() => setTab('breakdown')}
-              className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                tab === 'breakdown' ? 'bg-indigo-600 text-white' : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              {t.sales.tabBreakdown}
-            </button>
+
+            {!isSupplierOnly && (
+              <div className="inline-flex rounded-md border border-[#252A3B] bg-[#151822] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('orders')}
+                  className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    tab === 'orders' ? 'bg-indigo-600 text-white' : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+                  }`}
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  {t.sales.tabOrders}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('breakdown')}
+                  className={`px-3 py-1.5 rounded text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    tab === 'breakdown' ? 'bg-indigo-600 text-white' : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  {t.sales.tabBreakdown}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -160,6 +226,8 @@ export default function SalesPage() {
                 className="h-9 rounded-md border border-[#252A3B] bg-[#151822] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
               >
                 <option value="">{t.sales.allStatuses}</option>
+                <option value="pending_admin">{t.sales.pending_admin}</option>
+                <option value="awaiting_delivery">{t.sales.awaiting_delivery}</option>
                 <option value="in_delivery">{t.sales.in_delivery}</option>
                 <option value="delivered">{t.sales.delivered}</option>
                 <option value="cancelled">{t.sales.cancelled}</option>
@@ -171,89 +239,128 @@ export default function SalesPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[#1E2230] text-[#6B7280] bg-[#11141D]">
-                      <th className="text-start font-medium px-4 py-2.5">{t.sales.product}</th>
-                      <th className="text-start font-medium px-4 py-2.5">{t.sales.variant}</th>
+                      <th className="text-start font-medium px-4 py-2.5">{t.sales.itemsLabel}</th>
+                      <th className="text-start font-medium px-4 py-2.5">{t.products.customerName}</th>
                       <th className="text-end font-medium px-4 py-2.5">{t.sales.qty}</th>
                       <th className="text-end font-medium px-4 py-2.5">{t.sales.total}</th>
-                      <th className="text-end font-medium px-4 py-2.5">{t.sales.commission}</th>
+                      {!isSupplierOnly && (
+                        <th className="text-end font-medium px-4 py-2.5">{t.sales.commission}</th>
+                      )}
                       <th className="text-center font-medium px-4 py-2.5">{t.sales.status}</th>
-                      <th className="text-start font-medium px-4 py-2.5">{t.sales.soldBy}</th>
-                      <th className="text-end font-medium px-4 py-2.5">{t.sales.actions}</th>
+                      {!isSupplierOnly && (
+                        <th className="text-end font-medium px-4 py-2.5">{t.sales.actions}</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1C202E]">
                     {loading ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-[#6B7280]">
+                        <td colSpan={isSupplierOnly ? 5 : 7} className="px-4 py-10 text-center text-[#6B7280]">
                           ...
                         </td>
                       </tr>
                     ) : sales.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-[#6B7280]">
+                        <td colSpan={isSupplierOnly ? 5 : 7} className="px-4 py-10 text-center text-[#6B7280]">
                           {t.dashboard.noData}
                         </td>
                       </tr>
                     ) : (
-                      sales.map((s) => (
-                        <tr key={s._id} className="hover:bg-[#191D29]">
-                          <td className="px-4 py-2.5">
-                            <div className="font-medium text-[#F3F4F6]">{s.productName}</div>
-                            <div className="text-[11px] text-[#6B7280]">
-                              {catLabel(s.category)}
-                              {s.ecotrackTrackingId ? (
-                                <span className="ms-2 font-mono text-indigo-400">#{s.ecotrackTrackingId}</span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-[#9CA3AF]">
-                            {s.size} / {s.color}
-                          </td>
-                          <td className="px-4 py-2.5 text-end font-num">{s.quantity}</td>
-                          <td className="px-4 py-2.5 text-end font-num">{fmt(s.totalAmount)}</td>
-                          <td className="px-4 py-2.5 text-end font-num text-indigo-400">
-                            {fmt(s.commissionAmount)}
-                          </td>
-                          <td className="px-4 py-2.5 text-center">
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border ${
-                                s.status === 'delivered'
-                                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
-                                  : s.status === 'in_delivery'
-                                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/25'
-                                  : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
-                              }`}
-                            >
-                              {t.sales[s.status]}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-[#9CA3AF]">
-                            {s.soldBy?.username || '-'}
-                          </td>
-                          <td className="px-4 py-2.5 text-end">
-                            {s.status === 'in_delivery' && (
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(s._id, 'delivered')}
-                                  className="px-2 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/30 text-[11px] text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  {t.sales.markDelivered}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(s._id, 'cancelled')}
-                                  className="px-2 py-1 rounded bg-rose-600/15 hover:bg-rose-600/30 border border-rose-500/25 text-[11px] text-rose-300 inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <XCircle className="w-3 h-3" />
-                                  {t.sales.markCancelled}
-                                </button>
+                      sales.map((s) => {
+                        const orderItems = s.items && s.items.length > 0 ? s.items : null;
+                        return (
+                          <tr key={s._id} className="hover:bg-[#191D29] align-top">
+                            <td className="px-4 py-2.5 space-y-1">
+                              {orderItems ? (
+                                orderItems.map((it, idx) => (
+                                  <div key={idx} className="text-[#F3F4F6]">
+                                    <span className="font-medium">{it.productName}</span>{' '}
+                                    <span className="text-[#9CA3AF]">({it.size}/{it.color} ×{it.quantity})</span>
+                                    {it.barcode && (
+                                      <span className="ms-1.5 text-[10px] font-mono text-indigo-400">
+                                        {it.barcode}
+                                      </span>
+                                    )}
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="font-medium text-[#F3F4F6]">
+                                  {s.productName}{' '}
+                                  <span className="font-normal text-[#9CA3AF]">({s.size}/{s.color})</span>
+                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#6B7280]">
+                                <span className="px-1.5 py-0.2 rounded bg-[#0E1017] border border-[#252A3B]">
+                                  {sourceLabel(s.source)}
+                                </span>
+                                {!isSupplierOnly && s.supplier && (
+                                  <span className="text-indigo-300">
+                                    {s.supplier.supplierInfo?.name || s.supplier.username}
+                                  </span>
+                                )}
+                                {s.batchId && (
+                                  <span className="px-1.5 py-0.2 rounded bg-violet-500/10 border border-violet-500/25 text-violet-300 font-mono">
+                                    {t.sales.splitBatch}: {s.batchId.slice(-4)}
+                                  </span>
+                                )}
+                                {s.ecotrackTrackingId && (
+                                  <span className="font-mono text-indigo-400">#{s.ecotrackTrackingId}</span>
+                                )}
                               </div>
+                            </td>
+
+                            <td className="px-4 py-2.5 text-[#9CA3AF]">
+                              <div className="text-[#F3F4F6] font-medium">{s.customerInfo?.name || '-'}</div>
+                              <div className="text-[11px] font-num">{s.customerInfo?.phone || ''}</div>
+                              <div className="text-[10px] text-[#6B7280]">
+                                {s.customerInfo?.wilaya || ''} {s.customerInfo?.commune ? `/ ${s.customerInfo.commune}` : ''}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-2.5 text-end font-num">{s.quantity}</td>
+                            <td className="px-4 py-2.5 text-end font-num">{fmt(s.totalAmount)}</td>
+
+                            {!isSupplierOnly && (
+                              <td className="px-4 py-2.5 text-end font-num text-indigo-400">
+                                {fmt(s.commissionAmount || 0)}
+                              </td>
                             )}
-                          </td>
-                        </tr>
-                      ))
+
+                            <td className="px-4 py-2.5 text-center">
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                  STATUS_BADGE[s.status] || STATUS_BADGE.in_delivery
+                                }`}
+                              >
+                                {t.sales[s.status] || s.status}
+                              </span>
+                              {s.ecotrackStatus && (
+                                <div className="text-[10px] font-mono text-[#6B7280] mt-1">
+                                  {s.ecotrackStatus}
+                                </div>
+                              )}
+                            </td>
+
+                            {!isSupplierOnly && (
+                              <td className="px-4 py-2.5 text-end">
+                                {s.status === 'pending_admin' ? (
+                                  <button
+                                    type="button"
+                                    disabled={actionId === s._id}
+                                    onClick={() => handleConfirm(s._id)}
+                                    className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Send className="w-3 h-3" />
+                                    {t.sales.confirmOrder}
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-[#6B7280]">—</span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -326,9 +433,7 @@ export default function SalesPage() {
                         <span
                           key={idx}
                           className={`px-2.5 py-1 rounded border text-xs inline-flex items-center gap-1.5 ${
-                            v.status === 'delivered'
-                              ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
-                              : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
+                            STATUS_BADGE[v.status] || STATUS_BADGE.in_delivery
                           }`}
                         >
                           <span>
@@ -345,6 +450,12 @@ export default function SalesPage() {
           </div>
         )}
       </div>
+
+      <CreateOrderModal
+        open={orderModalOpen}
+        onClose={() => setOrderModalOpen(false)}
+        onCreated={loadOrders}
+      />
     </DashboardShell>
   );
 }

@@ -1,35 +1,31 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
-
-let isRefreshing = false;
-let refreshPromise: Promise<boolean> | null = null;
-
-async function attemptTokenRefresh(): Promise<boolean> {
-  if (isRefreshing && refreshPromise) {
-    return refreshPromise;
-  }
-  isRefreshing = true;
-  refreshPromise = fetch(`${API_URL}/auth/refresh`, {
-    method: 'POST',
-    credentials: 'include',
-  })
-    .then((res) => res.ok)
-    .catch(() => false)
-    .finally(() => {
-      isRefreshing = false;
-      refreshPromise = null;
-    });
-
-  return refreshPromise;
-}
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export class ApiError extends Error {
   status: number;
   code?: string;
+
   constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
     this.code = code;
   }
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefreshToken(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
 }
 
 export async function apiFetch<T = unknown>(
@@ -38,20 +34,27 @@ export async function apiFetch<T = unknown>(
   retryOnAuth = true
 ): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-
-  const headers: HeadersInit = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(options.headers || {}),
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string>),
   };
+  if (!isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
     headers,
-    credentials: 'include', // Always send & receive HttpOnly cookies automatically
+    credentials: 'include',
   });
 
-  if (response.status === 401 && retryOnAuth && !endpoint.startsWith('/auth/')) {
-    const refreshed = await attemptTokenRefresh();
+  if (
+    response.status === 401 &&
+    retryOnAuth &&
+    !endpoint.startsWith('/auth/login') &&
+    !endpoint.startsWith('/auth/register') &&
+    !endpoint.startsWith('/auth/refresh')
+  ) {
+    const refreshed = await tryRefreshToken();
     if (refreshed) {
       return apiFetch<T>(endpoint, options, false);
     }
@@ -82,6 +85,7 @@ export interface User {
     address?: string;
     notes?: string;
   };
+  apiKeyPrefix?: string | null;
   lastLoginAt?: string;
   createdAt?: string;
 }
@@ -101,6 +105,7 @@ export interface ProductColor {
 export interface Product {
   _id: string;
   name: string;
+  barcode?: string | null;
   description: string;
   category: string;
   supplier?: {
@@ -125,6 +130,7 @@ export interface Product {
   stats?: {
     deliveredUnits: number;
     inDeliveryUnits: number;
+    pendingUnits?: number;
     deliveredCommission?: number;
     inDeliveryCommission?: number;
     earned?: number;
@@ -132,9 +138,41 @@ export interface Product {
   createdAt: string;
 }
 
+export interface OrderItem {
+  product: string;
+  productName: string;
+  barcode?: string | null;
+  category: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  profitPercentage?: number;
+  commissionAmount?: number;
+}
+
+export type OrderStatus =
+  | 'pending_admin'
+  | 'awaiting_delivery'
+  | 'in_delivery'
+  | 'delivered'
+  | 'cancelled';
+
 export interface Sale {
   _id: string;
-  product: string | { _id: string; images?: ProductImage[]; price?: number; profitPercentage?: number };
+  batchId?: string | null;
+  supplier?: {
+    _id: string;
+    username: string;
+    supplierInfo?: {
+      name?: string;
+      phone?: string;
+    };
+  } | null;
+  source?: 'admin' | 'supplier' | 'api';
+  items?: OrderItem[];
+  product: string | { _id: string; images?: ProductImage[]; price?: number; profitPercentage?: number; barcode?: string };
   productName: string;
   category: string;
   size: string;
@@ -142,16 +180,21 @@ export interface Sale {
   quantity: number;
   unitPrice: number;
   totalAmount: number;
-  profitPercentage: number;
-  commissionAmount: number;
-  status: 'in_delivery' | 'delivered' | 'cancelled';
+  profitPercentage?: number;
+  commissionAmount?: number;
+  status: OrderStatus;
   customerInfo?: {
     name?: string;
     phone?: string;
+    wilayaId?: number | null;
     wilaya?: string;
+    commune?: string;
     address?: string;
+    stopDesk?: boolean;
   };
   ecotrackTrackingId?: string | null;
+  ecotrackStatus?: string | null;
+  ecotrackLastSyncAt?: string | null;
   deliveredAt?: string | null;
   soldBy?: { _id: string; username: string };
   createdAt: string;

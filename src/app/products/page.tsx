@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import ProductFormModal from '@/components/products/ProductFormModal';
-import SellProductModal from '@/components/products/SellProductModal';
+import CreateOrderModal from '@/components/orders/CreateOrderModal';
 import AdSpendModal from '@/components/products/AdSpendModal';
 import ProductDetailModal from '@/components/products/ProductDetailModal';
 import { useApp } from '@/context/AppContext';
@@ -95,17 +95,19 @@ export default function ProductsPage() {
             </h1>
             <p className="text-xs text-[#9CA3AF] mt-0.5">{t.products.subtitle}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProduct(null);
-              setFormOpen(true);
-            }}
-            className="h-9 px-4 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            {t.products.addProduct}
-          </button>
+          {!isSupplierOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setFormOpen(true);
+              }}
+              className="h-9 px-4 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              {t.products.addProduct}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -244,6 +246,12 @@ export default function ProductsPage() {
                         )}
                       </div>
 
+                      {product.barcode && (
+                        <div className="text-[10px] font-mono text-indigo-400">
+                          {product.barcode}
+                        </div>
+                      )}
+
                       {!isSupplierOnly && (product.supplier?.supplierInfo?.name || product.supplierName) && (
                         <div className="text-[11px] text-indigo-300/90 truncate">
                           {product.supplier?.supplierInfo?.name || product.supplier?.username || product.supplierName}
@@ -267,25 +275,23 @@ export default function ProductsPage() {
                     </div>
 
                     <div className="pt-2.5 border-t border-[#1E2230] flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSellProduct(product)}
+                        className="flex-1 h-8 rounded bg-indigo-600 hover:bg-indigo-500 text-[11px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        {t.sales.newOrder}
+                      </button>
                       {!isSupplierOnly && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setSellProduct(product)}
-                            className="flex-1 h-8 rounded bg-indigo-600 hover:bg-indigo-500 text-[11px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            {t.products.sell}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAdProduct(product)}
-                            title={t.products.ads}
-                            className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[11px] text-rose-300 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Megaphone className="w-3.5 h-3.5" />
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setAdProduct(product)}
+                          title={t.products.ads}
+                          className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[11px] text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Megaphone className="w-3.5 h-3.5" />
+                        </button>
                       )}
                       <button
                         type="button"
@@ -295,25 +301,29 @@ export default function ProductsPage() {
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProduct(product);
-                          setFormOpen(true);
-                        }}
-                        title={t.products.editProduct}
-                        className="h-8 px-2 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[#9CA3AF] hover:text-[#F3F4F6] cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(product._id)}
-                        title={t.products.delete}
-                        className="h-8 px-2 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-rose-500/15 text-[#9CA3AF] hover:text-rose-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {!isSupplierOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProduct(product);
+                              setFormOpen(true);
+                            }}
+                            title={t.products.editProduct}
+                            className="h-8 px-2 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[#9CA3AF] hover:text-[#F3F4F6] cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(product._id)}
+                            title={t.products.delete}
+                            className="h-8 px-2 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-rose-500/15 text-[#9CA3AF] hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -349,7 +359,6 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {/* Modals */}
       <ProductFormModal
         open={formOpen}
         editingProduct={editingProduct}
@@ -358,10 +367,11 @@ export default function ProductsPage() {
         onSaved={loadProducts}
       />
 
-      <SellProductModal
-        product={sellProduct}
+      <CreateOrderModal
+        open={Boolean(sellProduct)}
+        initialProduct={sellProduct}
         onClose={() => setSellProduct(null)}
-        onSold={loadProducts}
+        onCreated={loadProducts}
       />
 
       <AdSpendModal
