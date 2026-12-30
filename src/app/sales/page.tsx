@@ -10,9 +10,13 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Eye,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import CreateOrderModal from '@/components/orders/CreateOrderModal';
+import OrderDetailModal from '@/components/orders/OrderDetailModal';
 import { useApp } from '@/context/AppContext';
 import { apiFetch, Sale, OrderStatus } from '@/lib/api';
 
@@ -46,6 +50,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
 export default function SalesPage() {
   const { user, t } = useApp();
   const isSupplierOnly = Boolean(user?.isSupplier && !user?.isAdmin && !user?.isModerator);
+  const isAdmin = Boolean(user?.isAdmin);
 
   const [tab, setTab] = useState<'orders' | 'breakdown'>('orders');
   const [sales, setSales] = useState<Sale[]>([]);
@@ -56,8 +61,11 @@ export default function SalesPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [actionId, setActionId] = useState<string | null>(null);
+
   const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<Sale | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Sale | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -110,18 +118,6 @@ export default function SalesPage() {
     }
   }, [tab, loadOrders, loadBreakdown, isSupplierOnly]);
 
-  const handleConfirm = async (saleId: string) => {
-    setActionId(saleId);
-    try {
-      await apiFetch(`/sales/${saleId}/confirm`, { method: 'PATCH' });
-      loadOrders();
-    } catch {
-      // ignore
-    } finally {
-      setActionId(null);
-    }
-  };
-
   const handleSync = async () => {
     setSyncing(true);
     try {
@@ -134,13 +130,24 @@ export default function SalesPage() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await apiFetch(`/sales/${deleteTarget._id}`, { method: 'DELETE' });
+      setDeleteTarget(null);
+      loadOrders();
+    } catch {
+      // ignore
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const fmt = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t.currency}`;
   const catLabel = (key: string) => (t.categories as Record<string, string>)[key] || key;
-  const sourceLabel = (src?: string) => {
-    if (src === 'api') return t.sales.sourceApi;
-    if (src === 'supplier') return t.sales.sourceSupplier;
-    return t.sales.sourceAdmin;
-  };
+  const orderTotalDisplay = (s: Sale) =>
+    isSupplierOnly ? s.totalAmount : s.grandTotal || s.totalAmount + (s.deliveryFee || 0);
 
   return (
     <DashboardShell>
@@ -234,133 +241,172 @@ export default function SalesPage() {
               </select>
             </div>
 
-            <div className="rounded-lg border border-[#252A3B] bg-[#151822] overflow-hidden">
+            <div className="md:hidden space-y-2.5">
+              {loading ? (
+                <div className="rounded-lg border border-[#252A3B] bg-[#151822] p-6 text-center text-xs text-[#6B7280]">
+                  ...
+                </div>
+              ) : sales.length === 0 ? (
+                <div className="rounded-lg border border-[#252A3B] bg-[#151822] p-8 text-center text-xs text-[#6B7280]">
+                  {t.dashboard.noData}
+                </div>
+              ) : (
+                sales.map((s) => (
+                  <div
+                    key={s._id}
+                    className="rounded-lg border border-[#252A3B] bg-[#151822] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-[#F3F4F6] truncate">
+                          {s.productName}
+                        </div>
+                        <div className="text-xs text-[#9CA3AF] truncate mt-0.5">
+                          {s.customerInfo?.name || '—'} · {s.customerInfo?.wilaya || ''}
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border shrink-0 ${
+                          STATUS_BADGE[s.status] || STATUS_BADGE.in_delivery
+                        }`}
+                      >
+                        {t.sales[s.status] || s.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs pt-1 border-t border-[#1E2230]">
+                      <span className="font-num font-semibold text-[#F3F4F6]">
+                        {fmt(orderTotalDisplay(s))}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {!isSupplierOnly && s.status === 'pending_admin' && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrder(s)}
+                            className="h-8 px-2.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Send className="w-3 h-3" />
+                            {t.sales.confirmOrder}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrder(s)}
+                          className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] text-xs text-[#F3F4F6] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(s)}
+                            className="h-8 px-2.5 rounded border border-rose-500/25 bg-rose-600/15 text-xs text-rose-300 inline-flex items-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block rounded-lg border border-[#252A3B] bg-[#151822] overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[#1E2230] text-[#6B7280] bg-[#11141D]">
-                      <th className="text-start font-medium px-4 py-2.5">{t.sales.itemsLabel}</th>
+                      <th className="text-start font-medium px-4 py-2.5">{t.sales.product}</th>
                       <th className="text-start font-medium px-4 py-2.5">{t.products.customerName}</th>
                       <th className="text-end font-medium px-4 py-2.5">{t.sales.qty}</th>
                       <th className="text-end font-medium px-4 py-2.5">{t.sales.total}</th>
-                      {!isSupplierOnly && (
-                        <th className="text-end font-medium px-4 py-2.5">{t.sales.commission}</th>
-                      )}
                       <th className="text-center font-medium px-4 py-2.5">{t.sales.status}</th>
-                      {!isSupplierOnly && (
-                        <th className="text-end font-medium px-4 py-2.5">{t.sales.actions}</th>
-                      )}
+                      <th className="text-end font-medium px-4 py-2.5">{t.sales.actions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1C202E]">
                     {loading ? (
                       <tr>
-                        <td colSpan={isSupplierOnly ? 5 : 7} className="px-4 py-10 text-center text-[#6B7280]">
+                        <td colSpan={6} className="px-4 py-10 text-center text-[#6B7280]">
                           ...
                         </td>
                       </tr>
                     ) : sales.length === 0 ? (
                       <tr>
-                        <td colSpan={isSupplierOnly ? 5 : 7} className="px-4 py-10 text-center text-[#6B7280]">
+                        <td colSpan={6} className="px-4 py-10 text-center text-[#6B7280]">
                           {t.dashboard.noData}
                         </td>
                       </tr>
                     ) : (
-                      sales.map((s) => {
-                        const orderItems = s.items && s.items.length > 0 ? s.items : null;
-                        return (
-                          <tr key={s._id} className="hover:bg-[#191D29] align-top">
-                            <td className="px-4 py-2.5 space-y-1">
-                              {orderItems ? (
-                                orderItems.map((it, idx) => (
-                                  <div key={idx} className="text-[#F3F4F6]">
-                                    <span className="font-medium">{it.productName}</span>{' '}
-                                    <span className="text-[#9CA3AF]">({it.size}/{it.color} ×{it.quantity})</span>
-                                    {it.barcode && (
-                                      <span className="ms-1.5 text-[10px] font-mono text-indigo-400">
-                                        {it.barcode}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))
-                              ) : (
-                                <div className="font-medium text-[#F3F4F6]">
-                                  {s.productName}{' '}
-                                  <span className="font-normal text-[#9CA3AF]">({s.size}/{s.color})</span>
-                                </div>
-                              )}
-                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#6B7280]">
-                                <span className="px-1.5 py-0.2 rounded bg-[#0E1017] border border-[#252A3B]">
-                                  {sourceLabel(s.source)}
-                                </span>
-                                {!isSupplierOnly && s.supplier && (
-                                  <span className="text-indigo-300">
-                                    {s.supplier.supplierInfo?.name || s.supplier.username}
-                                  </span>
-                                )}
-                                {s.batchId && (
-                                  <span className="px-1.5 py-0.2 rounded bg-violet-500/10 border border-violet-500/25 text-violet-300 font-mono">
-                                    {t.sales.splitBatch}: {s.batchId.slice(-4)}
-                                  </span>
-                                )}
-                                {s.ecotrackTrackingId && (
-                                  <span className="font-mono text-indigo-400">#{s.ecotrackTrackingId}</span>
-                                )}
+                      sales.map((s) => (
+                        <tr key={s._id} className="hover:bg-[#191D29]">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-[#F3F4F6]">{s.productName}</div>
+                            {s.ecotrackTrackingId && (
+                              <div className="text-[10px] font-mono text-indigo-400 mt-0.5">
+                                #{s.ecotrackTrackingId}
                               </div>
-                            </td>
-
-                            <td className="px-4 py-2.5 text-[#9CA3AF]">
-                              <div className="text-[#F3F4F6] font-medium">{s.customerInfo?.name || '-'}</div>
-                              <div className="text-[11px] font-num">{s.customerInfo?.phone || ''}</div>
-                              <div className="text-[10px] text-[#6B7280]">
-                                {s.customerInfo?.wilaya || ''} {s.customerInfo?.commune ? `/ ${s.customerInfo.commune}` : ''}
-                              </div>
-                            </td>
-
-                            <td className="px-4 py-2.5 text-end font-num">{s.quantity}</td>
-                            <td className="px-4 py-2.5 text-end font-num">{fmt(s.totalAmount)}</td>
-
-                            {!isSupplierOnly && (
-                              <td className="px-4 py-2.5 text-end font-num text-indigo-400">
-                                {fmt(s.commissionAmount || 0)}
-                              </td>
                             )}
+                          </td>
 
-                            <td className="px-4 py-2.5 text-center">
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border ${
-                                  STATUS_BADGE[s.status] || STATUS_BADGE.in_delivery
-                                }`}
+                          <td className="px-4 py-3 text-[#9CA3AF]">
+                            <div className="text-[#F3F4F6]">{s.customerInfo?.name || '—'}</div>
+                            <div className="text-[11px] text-[#6B7280]">
+                              {s.customerInfo?.wilaya || ''}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-end font-num">{s.quantity}</td>
+
+                          <td className="px-4 py-3 text-end font-num font-medium text-[#F3F4F6]">
+                            {fmt(orderTotalDisplay(s))}
+                          </td>
+
+                          <td className="px-4 py-3 text-center">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                STATUS_BADGE[s.status] || STATUS_BADGE.in_delivery
+                              }`}
+                            >
+                              {t.sales[s.status] || s.status}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-end">
+                            <div className="inline-flex items-center gap-1.5">
+                              {!isSupplierOnly && s.status === 'pending_admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedOrder(s)}
+                                  className="h-8 px-2.5 rounded bg-indigo-600 hover:bg-indigo-500 text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  {t.sales.confirmOrder}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrder(s)}
+                                title={t.sales.viewDetails}
+                                className="h-8 px-2.5 rounded border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-[#9CA3AF] hover:text-[#F3F4F6] cursor-pointer"
                               >
-                                {t.sales[s.status] || s.status}
-                              </span>
-                              {s.ecotrackStatus && (
-                                <div className="text-[10px] font-mono text-[#6B7280] mt-1">
-                                  {s.ecotrackStatus}
-                                </div>
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(s)}
+                                  title={t.sales.deleteOrder}
+                                  className="h-8 px-2.5 rounded border border-rose-500/25 bg-rose-600/15 hover:bg-rose-600/30 text-rose-300 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               )}
-                            </td>
-
-                            {!isSupplierOnly && (
-                              <td className="px-4 py-2.5 text-end">
-                                {s.status === 'pending_admin' ? (
-                                  <button
-                                    type="button"
-                                    disabled={actionId === s._id}
-                                    onClick={() => handleConfirm(s._id)}
-                                    className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Send className="w-3 h-3" />
-                                    {t.sales.confirmOrder}
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-[#6B7280]">—</span>
-                                )}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })
+                            </div>
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
@@ -456,6 +502,56 @@ export default function SalesPage() {
         onClose={() => setOrderModalOpen(false)}
         onCreated={loadOrders}
       />
+
+      <OrderDetailModal
+        sale={selectedOrder}
+        onClose={() => setSelectedOrder(null)}
+        onConfirmed={loadOrders}
+      />
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-lg border border-rose-500/30 bg-[#151822] p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-md bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[#F3F4F6]">{t.sales.deleteOrder}</h3>
+                <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                  {t.sales.deleteOrderWarning}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-[#1E2230] bg-[#0E1017] px-3 py-2 text-xs">
+              <div className="font-medium text-[#F3F4F6]">{deleteTarget.productName}</div>
+              <div className="text-[11px] text-[#6B7280] mt-0.5">
+                {deleteTarget.customerInfo?.name || '—'} · {fmt(orderTotalDisplay(deleteTarget))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 px-4 rounded-md border border-[#252A3B] bg-[#1C202E] hover:bg-[#23283A] text-xs font-medium text-[#9CA3AF] cursor-pointer"
+              >
+                {t.products.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="h-9 px-4 rounded-md bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-semibold text-white cursor-pointer"
+              >
+                {deleting ? '...' : t.sales.confirmDeleteBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardShell>
   );
 }

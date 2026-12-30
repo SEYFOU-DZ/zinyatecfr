@@ -140,6 +140,11 @@ export interface Product {
 
 export interface OrderItem {
   product: string;
+  supplier?:
+    | string
+    | { _id: string; username: string; supplierInfo?: { name?: string; phone?: string } }
+    | null;
+  supplierName?: string;
   productName: string;
   barcode?: string | null;
   category: string;
@@ -170,6 +175,16 @@ export interface Sale {
       phone?: string;
     };
   } | null;
+  suppliers?: {
+    _id: string;
+    username: string;
+    supplierInfo?: {
+      name?: string;
+      phone?: string;
+    };
+  }[];
+  deliveryFee?: number;
+  grandTotal?: number;
   source?: 'admin' | 'supplier' | 'api';
   items?: OrderItem[];
   product: string | { _id: string; images?: ProductImage[]; price?: number; profitPercentage?: number; barcode?: string };

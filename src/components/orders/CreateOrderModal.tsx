@@ -49,6 +49,7 @@ export default function CreateOrderModal({
   const [commune, setCommune] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [stopDesk, setStopDesk] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState('');
   const [loadingCommunes, setLoadingCommunes] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -67,6 +68,7 @@ export default function CreateOrderModal({
     setCommunes([]);
     setCustomerAddress('');
     setStopDesk(false);
+    setDeliveryFee('');
 
     if (initialProduct) {
       setItems([
@@ -94,6 +96,19 @@ export default function CreateOrderModal({
       .catch(() => {});
   }, [open, initialProduct]);
 
+  const availableCommunes = (() => {
+    if (!stopDesk) return communes;
+    const stopDeskOnly = communes.filter((c) => c.has_stop_desk === 1);
+    return stopDeskOnly.length > 0 ? stopDeskOnly : communes;
+  })();
+
+  useEffect(() => {
+    if (!stopDesk || availableCommunes.length === 0) return;
+    if (!availableCommunes.some((c) => c.nom === commune)) {
+      setCommune(availableCommunes[0].nom);
+    }
+  }, [stopDesk, availableCommunes, commune]);
+
   useEffect(() => {
     if (!wilayaId) {
       setCommunes([]);
@@ -102,7 +117,6 @@ export default function CreateOrderModal({
     }
     setLoadingCommunes(true);
     setCommune('');
-    setStopDesk(false);
     apiFetch<{ success: boolean; communes: CommuneOption[] }>(
       `/sales/ecotrack/communes?wilayaId=${wilayaId}`
     )
@@ -110,7 +124,10 @@ export default function CreateOrderModal({
         const list = res.communes || [];
         setCommunes(list);
         if (list.length > 0) {
-          setCommune(list[0].nom);
+          const preferred = stopDesk
+            ? list.find((c) => c.has_stop_desk === 1) || list[0]
+            : list[0];
+          setCommune(preferred.nom);
         }
       })
       .catch(() => setCommunes([]))
@@ -177,19 +194,23 @@ export default function CreateOrderModal({
   const willSplit = !isSupplierOnly && distinctSuppliers.size > 1;
 
   const totalOrderValue = items.reduce((acc, it) => acc + it.product.price * it.quantity, 0);
+  const parsedDeliveryFee = isSupplierOnly ? 0 : Math.max(0, Number(deliveryFee) || 0);
+  const grandTotal = totalOrderValue + parsedDeliveryFee;
   const expectedCommission = items.reduce(
     (acc, it) => acc + (it.product.price * it.quantity * (it.product.profitPercentage || 0)) / 100,
     0
   );
 
   const selectedWilaya = wilayas.find((w) => String(w.wilaya_id) === wilayaId);
-  const selectedCommune = communes.find((c) => c.nom === commune);
-  const canStopDesk = selectedCommune ? selectedCommune.has_stop_desk === 1 : true;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) {
       setError('Add at least one product to the order.');
+      return;
+    }
+    if (!isSupplierOnly && (deliveryFee === '' || Number(deliveryFee) < 0 || Number.isNaN(Number(deliveryFee)))) {
+      setError(t.sales.deliveryFee);
       return;
     }
     setError('');
@@ -205,14 +226,15 @@ export default function CreateOrderModal({
             color: it.color.trim() || 'Default',
             quantity: it.quantity,
           })),
+          ...(!isSupplierOnly ? { deliveryFee: Number(deliveryFee) } : {}),
           customerInfo: {
             name: customerName.trim(),
             phone: customerPhone.trim(),
             wilayaId: Number(wilayaId),
             wilaya: selectedWilaya?.wilaya_name || wilayaId,
             commune: commune.trim(),
-            address: customerAddress.trim(),
-            stopDesk: canStopDesk ? stopDesk : false,
+            address: stopDesk ? '' : customerAddress.trim(),
+            stopDesk,
           },
         }),
       });
@@ -299,7 +321,7 @@ export default function CreateOrderModal({
           {willSplit && (
             <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-300 flex items-center gap-2">
               <Split className="w-4 h-4 shrink-0" />
-              <span>{t.sales.multiSupplierNotice} ({distinctSuppliers.size})</span>
+              <span>{t.sales.unifiedOrderNotice}</span>
             </div>
           )}
 
@@ -442,7 +464,7 @@ export default function CreateOrderModal({
             </div>
             <div className="space-y-1">
               <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerCommune} *</label>
-              {communes.length > 0 ? (
+              {availableCommunes.length > 0 ? (
                 <select
                   required
                   disabled={loadingCommunes}
@@ -451,7 +473,7 @@ export default function CreateOrderModal({
                   className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500 disabled:opacity-50"
                 >
                   <option value="">{t.products.selectCommune}</option>
-                  {communes.map((c) => (
+                  {availableCommunes.map((c) => (
                     <option key={c.nom} value={c.nom}>{c.nom}</option>
                   ))}
                 </select>
@@ -469,41 +491,84 @@ export default function CreateOrderModal({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-xs font-medium text-[#9CA3AF]">{t.products.customerAddress} *</label>
+            <label className="block text-xs font-medium text-[#9CA3AF]">
+              {t.products.customerAddress} {!stopDesk && '*'}
+            </label>
             <input
               type="text"
-              required
-              minLength={3}
-              value={customerAddress}
+              required={!stopDesk}
+              disabled={stopDesk}
+              minLength={stopDesk ? undefined : 3}
+              value={stopDesk ? '' : customerAddress}
               onChange={(e) => setCustomerAddress(e.target.value)}
-              className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+              placeholder={stopDesk ? t.products.stopDesk : ''}
+              className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] placeholder:text-[#6B7280] focus:outline-none focus:border-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed"
             />
           </div>
 
-          <label className={`flex items-center gap-2 text-xs ${canStopDesk ? 'text-[#9CA3AF] cursor-pointer' : 'text-[#6B7280] opacity-50 cursor-not-allowed'}`}>
-            <input
-              type="checkbox"
-              disabled={!canStopDesk}
-              checked={canStopDesk && stopDesk}
-              onChange={(e) => setStopDesk(e.target.checked)}
-              className="rounded border-[#252A3B] bg-[#0E1017] text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>{t.products.stopDesk}</span>
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-[#9CA3AF]">{t.sales.deliveryType}</label>
+              <select
+                value={stopDesk ? 'stop_desk' : 'home'}
+                onChange={(e) => setStopDesk(e.target.value === 'stop_desk')}
+                className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs text-[#F3F4F6] focus:outline-none focus:border-indigo-500"
+              >
+                <option value="home">{t.sales.homeDelivery}</option>
+                <option value="stop_desk">{t.products.stopDesk}</option>
+              </select>
+            </div>
+
+            {!isSupplierOnly && (
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-[#9CA3AF]">
+                  {t.sales.deliveryFee} ({t.currency}) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  step="1"
+                  value={deliveryFee}
+                  onChange={(e) => setDeliveryFee(e.target.value)}
+                  placeholder="500"
+                  className="w-full h-9 rounded-md border border-[#252A3B] bg-[#0E1017] px-3 text-xs font-num text-[#F3F4F6] placeholder:text-[#6B7280] focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+          </div>
 
           <div className="rounded-md border border-[#1E2230] bg-[#11141D] p-3 space-y-1.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-[#9CA3AF]">{t.products.totalOrderValue}</span>
+              <span className="text-[#9CA3AF]">{t.sales.subtotal}</span>
               <span className="font-num font-medium text-[#F3F4F6]">
                 {totalOrderValue.toLocaleString()} {t.currency}
               </span>
             </div>
-            {!isSupplierOnly && (
-              <div className="flex justify-between">
-                <span className="text-[#9CA3AF]">{t.products.expectedCommission}</span>
-                <span className="font-num font-semibold text-amber-400">
-                  {expectedCommission.toLocaleString()} {t.currency}
-                </span>
+            {!isSupplierOnly ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-[#9CA3AF]">{t.sales.deliveryFee}</span>
+                  <span className="font-num text-[#9CA3AF]">
+                    {parsedDeliveryFee.toLocaleString()} {t.currency}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-[#1E2230]">
+                  <span className="text-[#F3F4F6] font-semibold">{t.sales.grandTotal}</span>
+                  <span className="font-num font-semibold text-indigo-400">
+                    {grandTotal.toLocaleString()} {t.currency}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#9CA3AF]">{t.products.expectedCommission}</span>
+                  <span className="font-num font-semibold text-amber-400">
+                    {expectedCommission.toLocaleString()} {t.currency}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="text-[11px] text-[#9CA3AF] pt-1 border-t border-[#1E2230]">
+                {t.sales.deliveryFeeNote}
               </div>
             )}
           </div>
